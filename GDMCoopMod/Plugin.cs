@@ -5,7 +5,7 @@ using BepInEx.Unity.IL2CPP;
 using GDMCoopMod;
 using HarmonyLib;
 
-[BepInPlugin("gdm.coopmod", "GDM Coop Plugin", "1.9.4")]
+[BepInPlugin("gdm.coopmod", "GDM Coop Plugin", "2.0.0")]
 public class GDMCoopPlugin : BasePlugin
 {
     public static ManualLogSource StaticLog;
@@ -56,7 +56,7 @@ public class GDMCoopPlugin : BasePlugin
         );
 
         GDMEmoteSettings.Init(Config);
-
+        GDMFieldMovementSettings.Init(Config);
         // -----------------------------
         // Mod initialization
         // -----------------------------
@@ -82,7 +82,6 @@ public class GDMCoopPlugin : BasePlugin
         // -----------------------------
 
         OverlayHost.Init(LanguageManager.Get("PluginLoaded"), 15);
-
         OverlayHost.Init(LanguageManager.Get("PluginAuthors"), 15);
 
 
@@ -96,7 +95,7 @@ public class GDMCoopPlugin : BasePlugin
         AssignConfiguredController(3, player4Character.Value);
 
 
-        StaticLog.LogInfo("GDM Coop Plugin loaded v1.9.4");
+        StaticLog.LogInfo("GDM Coop Plugin loaded v2.0.0");
     }
 
 
