@@ -2,6 +2,7 @@
 using Game;
 using GDMCoopMod;
 using HarmonyLib;
+using Il2CppSystem.Runtime.Remoting.Messaging;
 using JetBrains.Annotations;
 using SimpleSpritePacker;
 using System;
@@ -810,7 +811,7 @@ public static class BattleAIControllerPatch
                         if (__instance.OwnerObject.GetCharacterController().normalAttackIndex != 0) __instance.OwnerObject.GetCharacterController().normalAttackIndex = 0;
                         if (isLeftSkillActive[__instance.OwnerObject.indexInParty]) isLeftSkillActive[__instance.OwnerObject.indexInParty] = false;
                         if (isRightSkillActive[__instance.OwnerObject.indexInParty]) isRightSkillActive[__instance.OwnerObject.indexInParty] = false;
-
+                        if (__instance.OwnerObject.GetCharacterController().wasFirstBattleSkill) __instance.OwnerObject.GetCharacterController().wasFirstBattleSkill = false;
                     }
                     //Diable inputs if you are dead
                     if (__instance.OwnerObject.GetCharacterController().GetCurrentState() == BattleCharacterState.Dead ||
@@ -880,25 +881,52 @@ public static class BattleAIControllerPatch
                                 //BattleCharacterActionResult actionResult;
 
                                 //target is created here
+                                ClearPendingAI(__instance);
+                                //store battleCharacter Controller
+                                BattleCharacterController battleCharacterController = __instance.OwnerObject.GetCharacterController();
+                                //Clears stale attack flags
+                                BattleCharacterState attackState = battleCharacterController.GetCurrentState();
+                                if (attackState != BattleCharacterState.Action &&
+                                    attackState != BattleCharacterState.Step &&
+                                    attackState != BattleCharacterState.StepAvoid &&
+                                    battleCharacterController.isOtherTargetCancelAttack)
+                                {
+                                    battleCharacterController.ResetOtherTargetCancelAttack();
+                                }
+                                //Use host targetting if the controller is set to do so, otherwise use closest enemy
+                                BattleCharacterActionResult result = BattleCharacterActionResult.Invalid;
                                 if (useHostTarget[controllerIndex])
                                 {
-                                    __instance.OwnerObject.GetCharacterController().OnNormalAttack(BattleManager.GetInstance().GetControlPlayerTarget());
+                                    //Get host target from BattleManager, if host has no target or target is dead, get closest enemy instead
+                                    BattleCharacter hostTarget = BattleManager.GetInstance().GetControlPlayerTarget();
+                                    //If host has no target or target is dead, get closest enemy instead
+                                    if (hostTarget == null || hostTarget.IsDead())
+                                    {
+                                        BattleEnemy closestEnemy = GetClosestEnemy(__instance.OwnerObject);
+                                        //Attack closest enemy if it exists, otherwise do nothing
+                                        if (closestEnemy != null) result = battleCharacterController.OnNormalAttack(closestEnemy);
+                                    }
+                                    //If host has a target and is alive, attack it
+                                    else
+                                    {
+                                        result = battleCharacterController.OnNormalAttack(hostTarget);
+                                        //Get a new target if no target is given to prevent the character from doing nothing,
+                                        //this is a failsafe in case the host has no target or the target is dead
+                                        if (result == BattleCharacterActionResult.NoTarget)
+                                        {
+                                            BattleEnemy closestEnemy = GetClosestEnemy(__instance.OwnerObject);
+                                            if (closestEnemy != null) battleCharacterController.OnNormalAttack(closestEnemy);
+                                        }
+                                    }
                                 }
                                 else
                                 {
-                                    ClearPendingAI(__instance);
-                                    BattleEnemy closestEnemy = GetClosestEnemy(__instance.OwnerObject);
-                                    if (closestEnemy != null)
-                                    {
-                                        __instance.OwnerObject.GetCharacterController().OnNormalAttack(closestEnemy);
-                                    }
-                                    else
-                                    {
-                                        //by default, target host's target
-                                        __instance.OwnerObject.GetCharacterController().OnNormalAttack(BattleManager.GetInstance().GetControlPlayerTarget());
-                                    }
-                                }
+                                    //If not using host targeting, attack the closest enemy
+                                    BattleEnemy closest = GetClosestEnemy(__instance.OwnerObject);
 
+                                    if (closest != null) battleCharacterController.OnNormalAttack(closest);
+                                    else result = battleCharacterController.OnNormalAttack(BattleManager.GetInstance().GetControlPlayerTarget());
+                                }
                                 //Store original Tactics ID
                                 TacticsID originalId = __instance.OwnerObject.battleCharacterParameter.characterParameter.TacticsID;
 
@@ -946,6 +974,7 @@ public static class BattleAIControllerPatch
                         //Left Skill Logic
                         if (GDMCoopPlugin.VirtualControllers.GetState(controllerIndex).LeftSkillPressed && !isRightSkillActive[__instance.OwnerObject.indexInParty])
                         {
+                            ClearPendingAI(__instance);
                             if (!isLeftSkillActive[__instance.OwnerObject.indexInParty]) isLeftSkillActive[__instance.OwnerObject.indexInParty] = true;
                             
                             if (GetDeepestBehavior(__instance.rootBehavior).ToString() == "Game.BattleAINullBehavior" || __instance.OwnerObject.GetCharacterController().GetCurrentState() == BattleCharacterState.Move)
@@ -963,6 +992,7 @@ public static class BattleAIControllerPatch
                                 __instance.OwnerObject.GetCharacterController().normalAttackIndex = 0;
                                 lastLeftBattleSkill[__instance.OwnerObject.indexInParty].SkillIndex = 0;
                                 lastLeftBattleSkill[__instance.OwnerObject.indexInParty].SkillId = BattleSkillID.INVALID;
+                                __instance.OwnerObject.GetCharacterController().wasFirstBattleSkill = false;
                                 __instance.OwnerObject.GetCharacterController().Reset();
                             }
 
@@ -1029,6 +1059,7 @@ public static class BattleAIControllerPatch
                         //Right Skill Logic
                         if (GDMCoopPlugin.VirtualControllers.GetState(controllerIndex).RightSkillPressed && !isLeftSkillActive[__instance.OwnerObject.indexInParty])
                         {
+                            ClearPendingAI(__instance);
                             if (!isRightSkillActive[__instance.OwnerObject.indexInParty]) isRightSkillActive[__instance.OwnerObject.indexInParty] = true;
                             if (GetDeepestBehavior(__instance.rootBehavior).ToString() == "Game.BattleAINullBehavior")
                             {
@@ -1044,6 +1075,7 @@ public static class BattleAIControllerPatch
                                 __instance.OwnerObject.GetCharacterController().normalAttackIndex = 0;
                                 lastRightBattleSkill[__instance.OwnerObject.indexInParty].SkillIndex = 0;
                                 lastRightBattleSkill[__instance.OwnerObject.indexInParty].SkillId = BattleSkillID.INVALID;
+                                __instance.OwnerObject.GetCharacterController().wasFirstBattleSkill = false;
                                 __instance.OwnerObject.GetCharacterController().Reset();
                             }
                             TacticsID originalId = __instance.OwnerObject.battleCharacterParameter.characterParameter.TacticsID;
@@ -1096,6 +1128,7 @@ public static class BattleAIControllerPatch
                         //Spellcaster Button
                         if (GDMCoopPlugin.VirtualControllers.GetState(controllerIndex).UseMagicPressed)
                         {
+                            ClearPendingAI(__instance);
                             if (__instance.OwnerObject.GetCharacterController().GetCurrentState() == BattleCharacterState.Move)
                             {
                                 if (__instance.OwnerObject.battleAIController.actionParameter.BattleSkillID == BattleSkillID.INVALID &&

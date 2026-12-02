@@ -11,6 +11,9 @@ public class GDMCooperativeCamera : MonoBehaviour
     private const float CameraCooldownDuration = 1.25f;
     private float cameraCooldownTimer = 0f;
     private bool previousFollowTargetChanged = false;
+    private const float SettleDuration = 0.4f;
+    private int ignoreFollowChangeFrames = 0;    
+    private bool wasFocusing = false;
 
     public enum CameraState
     {
@@ -23,6 +26,17 @@ public class GDMCooperativeCamera : MonoBehaviour
     }
 
     private static CameraState state;
+
+    private bool IsGameOwningCamera(BattleManager battleManager)
+    {
+        try
+        {
+            // Skill camera running, or it left damping modified.
+            return battleManager.IsBattleSkillCameraTask() ||
+                   !battleManager.IsCameraTransposerDampingDefault();
+        }
+        catch { return false; }
+    }
 
     private bool IsBattleTimerFrozen()
     {
@@ -127,6 +141,8 @@ public class GDMCooperativeCamera : MonoBehaviour
 
     private void ResetBattleCamera()
     {
+        ignoreFollowChangeFrames = 3;
+        wasFocusing = false;
         BattleManager.GetInstance().EndCameraTargetSelect(true);
     }
 
@@ -143,25 +159,34 @@ public class GDMCooperativeCamera : MonoBehaviour
         {
             cameraCooldownTimer = 0f;
             previousFollowTargetChanged = false;
+            ignoreFollowChangeFrames = 0;
+            wasFocusing = false;
             return;
         }
 
         bool followTargetChanged = battleManager.virtualCamera.FollowTargetChanged;
 
-        // Detect when FollowTargetChanged becomes true.
-        if (followTargetChanged && !previousFollowTargetChanged)
+        if (ignoreFollowChangeFrames > 0)
         {
-            // Refresh the cooldown, regardless of its current value.
+            ignoreFollowChangeFrames--;
+        }
+        else if (followTargetChanged && !previousFollowTargetChanged)
+        {
             cameraCooldownTimer = CameraCooldownDuration;
         }
-
         previousFollowTargetChanged = followTargetChanged;
 
-        // Count down every frame.
+        // While the game's skill camera is running, keep yielding and only start the
+        // settle timer once it has let go.
+        if (IsGameOwningCamera(battleManager))
+        {
+            cameraCooldownTimer = Mathf.Max(cameraCooldownTimer, SettleDuration);
+            return;
+        }
+
         if (cameraCooldownTimer > 0f)
         {
             cameraCooldownTimer -= Time.deltaTime;
-
             if (cameraCooldownTimer < 0f) cameraCooldownTimer = 0f;
         }
     }
@@ -276,16 +301,16 @@ public class GDMCooperativeCamera : MonoBehaviour
             }
 
             // Only override the camera during cooperative playable gameplay.
-            if (state == CameraState.CoopMode &&
-                !battleManager.IsDirectingFlag() &&
-                !IsCameraOnCooldown())
+            bool shouldFocus = state == CameraState.CoopMode &&
+                               !battleManager.IsDirectingFlag() &&
+                               !IsCameraOnCooldown();
+
+            if (shouldFocus)
             {
-                FocusCameraOnCharacters(
-                    GetListOfFocusableCharacters(
-                        battleManager.battlePlayerList
-                    )
-                );
+                if (!wasFocusing) ignoreFollowChangeFrames = 3;
+                FocusCameraOnCharacters(GetListOfFocusableCharacters(battleManager.battlePlayerList));
             }
+            wasFocusing = shouldFocus;
         }
     }
 }

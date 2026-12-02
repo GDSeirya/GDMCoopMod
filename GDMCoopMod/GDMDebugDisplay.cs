@@ -87,8 +87,8 @@ namespace GDMCoopMod
                         sb.AppendLine($"[battleSkillId {battlePlayer.battleAIController.actionParameter.BattleSkillID}]");
                         sb.AppendLine($"[reserveSkill {battlePlayer.GetCharacterController().reserveBattleSkillID}]");
                         sb.AppendLine($"[bskillIndex {battlePlayer.GetCharacterController().battleSkillLeftIndex} - {battlePlayer.GetCharacterController().battleSkillRightIndex}]");
-                        sb.AppendLine($"[lastSkillLeft {BattleAIControllerPatch.GetLastBattleSkill(BattleDefine.RootType.Left, i).SkillIndex} - {BattleAIControllerPatch.GetLastBattleSkill(BattleDefine.RootType.Left, i).SkillId}]");
-                        sb.AppendLine($"[lastSkillRight {BattleAIControllerPatch.GetLastBattleSkill(BattleDefine.RootType.Right, i).SkillIndex} - {BattleAIControllerPatch.GetLastBattleSkill(BattleDefine.RootType.Right, i).SkillId}]");
+                        //sb.AppendLine($"[lastSkillLeft {BattleAIControllerPatch.GetLastBattleSkill(BattleDefine.RootType.Left, i).SkillIndex} - {BattleAIControllerPatch.GetLastBattleSkill(BattleDefine.RootType.Left, i).SkillId}]");
+                        //sb.AppendLine($"[lastSkillRight {BattleAIControllerPatch.GetLastBattleSkill(BattleDefine.RootType.Right, i).SkillIndex} - {BattleAIControllerPatch.GetLastBattleSkill(BattleDefine.RootType.Right, i).SkillId}]");
                         
                         GUI.Label(
                         new Rect(startX + 1, startY + (i * rowHeight) + 1, 1080, rowHeight),

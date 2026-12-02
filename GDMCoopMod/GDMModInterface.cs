@@ -123,7 +123,7 @@ public class GDMModInterface : MonoBehaviour
             {
                 if (BattleManager.GetInstance().battlePlayerList.Count == 0)
                 {
-                    FieldEmote.Show(FieldManager.GetInstance().GetControlPlayer(), UIDefine.EmotionType.);
+                    //FieldEmote.Show(FieldManager.GetInstance().GetControlPlayer(), UIDefine.EmotionType.);
                     GDMCoopPlugin.OverlayHost.Init("DEBUG2");
                 }
             }
