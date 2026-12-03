@@ -738,6 +738,13 @@ public static class BattleAIControllerPatch
                         TacticsID originalId = __instance.OwnerObject.battleCharacterParameter.characterParameter.TacticsID;
                         casterBehavior.AIRun();
                         __instance.OwnerObject.GetCharacterController().Reset();
+                        //Clears requests queued by AI
+#if DEBUG
+GDMCoopPlugin.StaticLog.LogInfo(
+    $"[init] party={__instance.OwnerObject.indexInParty} probe left pending skill " +
+    $"{__instance.actionParameter.BattleSkillID}");
+#endif
+                        ClearPendingAI(__instance);
 
                         for (int i = 0; i < casterBehavior.battleSkillList.Count; i++)
                         {
