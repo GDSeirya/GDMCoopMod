@@ -30,28 +30,65 @@ namespace GDMCoopMod
             string id = GetIdentity(pad);
 
             // 1. Same device object coming back (Input System often reuses it)
-            for (int s = 0; s < 4; s++)
+            for (int s = 1; s < 4; s++)
                 if (registeredGamepads[s] == null && slotLastPad[s] == pad) return s;
 
             // 2. Same kind/serial of controller as one that left
             int best = -1;
-            for (int s = 0; s < 4; s++)
+            for (int s = 1; s < 4; s++)
                 if (registeredGamepads[s] == null && slotIdentity[s] == id)
                     if (best == -1 || slotLeftAt[s] < slotLeftAt[best]) best = s;
             if (best != -1) return best;
 
             // 3. Genuinely new pad: take an empty slot nobody is waiting on
-            for (int s = 0; s < 4; s++)
+            for (int s = 1; s < 4; s++)
                 if (registeredGamepads[s] == null && slotIdentity[s] == null) return s;
 
             // 4. Only reserved slots left: use the one that has been away longest
-            for (int s = 0; s < 4; s++)
+            for (int s = 1; s < 4; s++)
                 if (registeredGamepads[s] == null)
                     if (best == -1 || slotLeftAt[s] < slotLeftAt[best]) best = s;
             return best;   // -1 means no room
         }
 
+        /// <summary>
+        /// Reserves slot 0 (host)
+        /// The game reads the host from the first gamepad in Gamepad.all, so whichever pad that is
+        /// must be slot 0 and must not also sit in a coop slot.
+        /// </summary>
+        private void SyncHostSlot()
+        {
+            Gamepad hostPad = Gamepad.all.Count > 0 ? Gamepad.all[0] : null;
+            if (hostPad == null) return;                       // nothing connected, slot 0 stays empty
+            if (registeredGamepads[0] == hostPad) return;      // already in sync
 
+            // The previous slot-0 pad is still connected but is no longer first: demote it.
+            // It is re-registered into a coop slot by the normal registration pass.
+            if (registeredGamepads[0] != null)
+            {
+                registeredGamepads[0] = null;
+                ClearVirtualInput(0);
+            }
+
+            // The host pad was sitting in a coop slot (e.g. the other player's pad is now the first pad):
+            // take it out of there and drop that slot's reservation, since the pad is the host now.
+            for (int s = 1; s < 4; s++)
+            {
+                if (registeredGamepads[s] == hostPad)
+                {
+                    registeredGamepads[s] = null;
+                    ClearVirtualInput(s);
+                    slotLastPad[s] = hostPad;   // so the check below releases this slot's reservation
+                }
+                if (registeredGamepads[s] == null && slotLastPad[s] == hostPad)
+                {
+                    slotLastPad[s] = null;
+                    slotIdentity[s] = null;
+                }
+            }
+
+            RegisterGamepad(hostPad, 0);
+        }
 
         private void Update()
         {
@@ -61,19 +98,6 @@ namespace GDMCoopMod
 
         private void UpdateGamepads()
         {
-            // Look for newly connected controllers.
-            for (int gamepadIndex = 0; gamepadIndex < Gamepad.all.Count; gamepadIndex++)
-            {
-                Gamepad gamepad = Gamepad.all[gamepadIndex];
-
-                if (IsRegistered(gamepad))
-                    continue;
-
-                // Dynamically choose the next available slot
-                int slot = ChooseSlot(gamepad); if (slot >= 0) RegisterGamepad(gamepad, slot);
-            }
-
-            // Look for disconnected controllers.
             for (int playerIndex = 0; playerIndex < registeredGamepads.Length; playerIndex++)
             {
                 Gamepad gamepad = registeredGamepads[playerIndex];
@@ -85,6 +109,21 @@ namespace GDMCoopMod
                 {
                     DeregisterGamepad(playerIndex);
                 }
+            }
+
+            // Ensure first controller is host
+            SyncHostSlot();
+
+            // Ignore host as coop player
+            for (int gamepadIndex = 0; gamepadIndex < Gamepad.all.Count; gamepadIndex++)
+            {
+                Gamepad gamepad = Gamepad.all[gamepadIndex];
+
+                if (IsRegistered(gamepad))
+                    continue;
+
+                int slot = ChooseSlot(gamepad);
+                if (slot >= 0) RegisterGamepad(gamepad, slot);
             }
         }
 
@@ -124,6 +163,7 @@ namespace GDMCoopMod
             registeredGamepads[playerIndex] = null;
             ClearVirtualInput(playerIndex);
             slotLastPad[playerIndex] = gamepad;
+            slotLeftAt[playerIndex] = Time.unscaledTime;
         }
 
         private void UpdateVirtualInputs()
