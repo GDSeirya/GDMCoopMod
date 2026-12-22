@@ -10,6 +10,33 @@ using System.Collections.Generic;
 using Vector2 = UnityEngine.Vector2;
 using Vector3 = UnityEngine.Vector3;
 
+using System.Linq;
+using System.Reflection;
+
+[HarmonyPatch]
+public static class BlockAiQueuedActionsPatch
+{
+    // All overloads of OnBattleSkill, plus OnNormalAttack.
+    static IEnumerable<MethodBase> TargetMethods()
+    {
+        return typeof(BattleCharacterController)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m.Name == "OnBattleSkill" || m.Name == "OnNormalAttack")
+            .Cast<MethodBase>();
+    }
+
+    static bool Prefix(BattleCharacterController __instance, ref BattleCharacterActionResult __result)
+    {
+        if (!BattleAIControllerPatch.IsAiLocked(__instance)) return true;   // normal calls, including the mod's own
+
+#if DEBUG
+        GDMCoopPlugin.StaticLog.LogInfo("[AI Block] blocked an AI-queued action for a coop character");
+#endif
+        __result = BattleCharacterActionResult.Invalid;
+        return false;
+    }
+}
+
 //Patch do attack notify to store information about attack warnings
 [HarmonyPatch(typeof(BattleCharacter), nameof(BattleCharacter.DoAttackNotify))]
 class NotifyPatch
@@ -86,6 +113,64 @@ public static class BattleAIControllerPatch
     };
     private static bool[] isRightSkillActive = new bool[4] { false, false, false, false };
     private static bool[] isLeftSkillActive = new bool[4] { false, false, false, false };
+
+    // List of BattleAIController to lock and unlock
+    private static readonly BattleAIController[] lockedAi = new BattleAIController[4];
+    private static readonly TacticsID[] lockedSavedTactics = new TacticsID[4];
+    private static readonly IntPtr[] lockedControllerPtr = new IntPtr[4];
+
+    public static bool IsAiLocked(BattleCharacterController controller)
+    {
+        if (controller == null) return false;
+        for (int i = 0; i < 4; i++)
+        {
+            if (lockedControllerPtr[i] != IntPtr.Zero && controller.Pointer == lockedControllerPtr[i])
+                return true;
+        }
+        return false;
+    }
+
+    private static void BeginAiLock(BattleAIController ai)
+    {
+        int i = ai.OwnerObject.indexInParty;
+        if (i < 0 || i > 3 || lockedAi[i] != null) return;
+
+        var p = ai.OwnerObject.battleCharacterParameter.characterParameter;
+        lockedSavedTactics[i] = p.TacticsID;          // real tactics, already restored by the press blocks
+        p.TacticsID = TacticsID.INVALID;              // layer 1: the AI has nothing to think with
+        lockedControllerPtr[i] = ai.OwnerObject.GetCharacterController().Pointer;   // layer 2: hard block
+        lockedAi[i] = ai;
+    }
+
+    private static void EndAiLock(BattleAIController ai)
+    {
+        if (ai == null) return;
+        for (int i = 0; i < 4; i++)
+        {
+            // Match by pointer so we never touch another party member's lock
+            if (lockedAi[i] == null || lockedAi[i].Pointer != ai.Pointer) continue;
+            try
+            {
+                lockedAi[i].OwnerObject.battleCharacterParameter.characterParameter.TacticsID = lockedSavedTactics[i];
+            }
+            catch { /* character may have been destroyed (battle ended); nothing to restore */ }
+            finally
+            {
+                lockedAi[i] = null;
+                lockedControllerPtr[i] = IntPtr.Zero;
+            }
+        }
+    }
+
+    // Runs after the original AIRun, after the prefix skipped it, or if anything threw.
+    [HarmonyFinalizer]
+    public static void Finalizer(BattleAIController __instance)
+    {
+        EndAiLock(__instance);
+    }
+
+    ///
+
 
     /// <summary>
     /// Modulos to the next spell slot
@@ -740,9 +825,9 @@ public static class BattleAIControllerPatch
                         __instance.OwnerObject.GetCharacterController().Reset();
                         //Clears requests queued by AI
 #if DEBUG
-GDMCoopPlugin.StaticLog.LogInfo(
-    $"[init] party={__instance.OwnerObject.indexInParty} probe left pending skill " +
-    $"{__instance.actionParameter.BattleSkillID}");
+                        GDMCoopPlugin.StaticLog.LogInfo(
+                            $"[Init] party={__instance.OwnerObject.indexInParty} probe left pending skill " +
+                            $"{__instance.actionParameter.BattleSkillID}");
 #endif
                         ClearPendingAI(__instance);
 
@@ -1200,6 +1285,7 @@ GDMCoopPlugin.StaticLog.LogInfo(
                         if (__instance.OwnerObject.BattleAIController.actionParameter.BattleSkillID != BattleSkillID.INVALID ||
                             __instance.OwnerObject.GetCharacterController().currentState == 8) //BattleCharacterState.Step is 8
                         {
+                            BeginAiLock(__instance); // Lock for battleAIController
                             return true;
                         }
                     }
