@@ -6,9 +6,9 @@
 		<Nullable>disable</Nullable>
 		<Copyright>GD Seirya &amp; Mithras Seirya</Copyright>
 		<Description>A cooperative multiplayer mod for Star Ocean: The Second Story R, built using BepInEx and Unity IL2CPP modding tools.</Description>
-		<PackageReleaseNotes>Modify controller management to allow first player to reconnect easier.</PackageReleaseNotes>
-		<AssemblyVersion>2.2.0.0</AssemblyVersion>
-		<FileVersion>2.2.0.0</FileVersion>
+		<PackageReleaseNotes>Add assurance that AI will not take over coop player.</PackageReleaseNotes>
+		<AssemblyVersion>2.2.1.0</AssemblyVersion>
+		<FileVersion>2.2.1.0</FileVersion>
 	</PropertyGroup>
 
 	<ItemGroup>
